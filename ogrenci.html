@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MFL - Ana Sayfa</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container" id="app"></div>
+
+  <div class="modal-overlay hidden" id="moodModal">
+    <div class="modal">
+      <h2>Bugün nasıl hissediyorsun?</h2>
+      <p>Ders çalışmaya başlamadan önce ruh halini seç</p>
+      <div class="mood-grid" id="moodGrid"></div>
+    </div>
+  </div>
+
+  <div class="focus-overlay hidden" id="focusMode">
+    <div class="focus-subject" id="focusSubject"></div>
+    <div class="focus-timer" id="focusTimer">00:00:00</div>
+    <div class="focus-mood" id="focusMood"></div>
+    <button class="btn btn-danger btn-lg" style="max-width:300px;" id="stopBtn">Durdur ve Kaydet</button>
+  </div>
+
+  <script src="js/schools.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    const user = MFL.requireAuth('student');
+    if (!user) throw new Error('Auth required');
+
+    let pendingSubject = null;
+    let timerInterval = null;
+
+    function render() {
+      const times = MFL.getTodaySubjectTimes();
+      const data = MFL.getData();
+      const subjects = MFL.getSubjectsForUser(user);
+      const isOff = MFL.isTodayOffDay();
+      const linkedTeacher = user.linkedTeacherId ? data.users.find(u => u.id === user.linkedTeacherId) : null;
+      const weekly = MFL.getWeeklyReport(user.id);
+      const schoolName = MFL.getSchoolName(user.schoolId || user.school);
+      const badges = MFL.getUnlockedBadges(user);
+      const dailyGoal = 120;
+      const todayMinutes = Object.values(times).reduce((s, v) => s + v, 0) / 60;
+      const goalPct = Math.min(100, Math.round(todayMinutes / dailyGoal * 100));
+
+      document.getElementById('app').innerHTML = `
+        ${MFL.renderNav('student')}
+
+        ${isOff ? '<div class="off-day-banner">🌴 Bugün Off Day — Dinlenme günün! Seri günün bozulmadı.</div>' : ''}
+
+        <div class="card" style="padding:1rem 1.5rem;">
+          <span style="color:var(--text-muted);font-size:0.9rem;">🏫 ${schoolName} · ${MFL.GRADE_LABELS[user.grade]} · ${MFL.LEAGUES.find(l => l.id === user.league)?.name || 'Konferans Ligi'}</span>
+        </div>
+
+        <!-- Günlük Hedef (Bonus özellik 2) -->
+        <div class="card">
+          <div class="card-title">🎯 Günlük Hedef: ${dailyGoal} dakika</div>
+          <div class="goal-bar-track" style="height:12px;background:var(--bg);border-radius:6px;overflow:hidden;margin:0.5rem 0;">
+            <div class="goal-bar-fill" style="height:100%;width:${goalPct}%;background:linear-gradient(90deg,var(--accent),var(--success));border-radius:6px;transition:width 0.5s;"></div>
+          </div>
+          <p style="font-size:0.9rem;color:var(--text-muted);">${Math.round(todayMinutes)} / ${dailyGoal} dakika (${goalPct}%)</p>
+        </div>
+
+        <!-- Haftalık Rapor (Bonus özellik 3) -->
+        <div class="card">
+          <div class="card-title">📊 Haftalık Rapor</div>
+          <div class="stats-grid" style="margin-bottom:0;">
+            <div class="stat-card"><div class="stat-value">${weekly.totalHours}s</div><div class="stat-label">Çalışma</div></div>
+            <div class="stat-card"><div class="stat-value">${weekly.sessionCount}</div><div class="stat-label">Seans</div></div>
+            <div class="stat-card"><div class="stat-value">${weekly.topSubject}</div><div class="stat-label">En Çok Ders</div></div>
+            <div class="stat-card"><div class="stat-value">${weekly.topMood}</div><div class="stat-label">Baskın Mood</div></div>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value">${user.streak || 0}</div>
+            <div class="stat-label">🔥 Seri Gün</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${user.xp || 0}</div>
+            <div class="stat-label">⭐ XP</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${MFL.GRADE_LABELS[user.grade] || '—'}</div>
+            <div class="stat-label">🎓 Sınıf</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${badges.length}</div>
+            <div class="stat-label">🏅 Rozet <a href="rozetler.html" style="font-size:0.7rem;">→</a></div>
+          </div>
+        </div>
+
+        <!-- Öğretmen Bağlantısı -->
+        <div class="card">
+          <div class="card-title">👨‍🏫 Öğretmen Bağlantısı</div>
+          ${linkedTeacher ? `
+            <p style="color:var(--success);">✅ ${linkedTeacher.name} ${linkedTeacher.surname} öğretmenine bağlısın. İstatistiklerin paylaşılıyor.</p>
+          ` : `
+            <p style="color:var(--text-muted);margin-bottom:1rem;">Öğretmenin sana verdiği kodu girerek istatistiklerini paylaş.</p>
+            <div style="display:flex;gap:0.5rem;">
+              <input type="text" id="teacherCodeInput" placeholder="Öğretmen kodu (ör: OGRT-ABC123)" style="flex:1;padding:0.75rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);text-transform:uppercase;">
+              <button class="btn btn-primary" id="linkTeacherBtn">Bağlan</button>
+            </div>
+            <p class="form-error hidden" id="teacherLinkError"></p>
+          `}
+        </div>
+
+        <div class="card">
+          <div class="card-title">📚 Bugünkü Dersler <span style="font-size:0.85rem;color:var(--text-muted);">(${MFL.GRADE_LABELS[user.grade]})</span></div>
+          ${isOff ? '<p style="color:var(--text-muted);margin-bottom:1rem;">Off Day gününde çalışma zorunlu değil, ama istersen çalışabilirsin.</p>' : ''}
+          <div class="subject-list" id="subjectList">
+            ${subjects.map(subject => `
+              <div class="subject-card" data-subject="${subject}">
+                <span class="subject-name">${subject}</span>
+                <span class="subject-time">${MFL.formatTime(times[subject] || 0)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 Görevler / Ödevler</div>
+          ${data.assignments.length === 0 ? '<p style="color:var(--text-muted);">Henüz ödev yok.</p>' : data.assignments.map(a => `
+            <div class="assignment-item ${a.done ? 'done' : ''}">
+              <div>
+                <strong>${a.subject}</strong> — ${a.title}
+                <div style="font-size:0.85rem;color:var(--text-muted);">Hedef: ${a.target} · Min: ${a.minTime} dk · Son: ${a.deadline}</div>
+              </div>
+              <span class="badge ${a.done ? 'badge-done' : 'badge-pending'}">${a.done ? 'Tamamlandı' : 'Bekliyor'}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      document.querySelectorAll('.subject-card').forEach(card => {
+        card.addEventListener('click', () => openMoodModal(card.dataset.subject));
+      });
+
+      const linkBtn = document.getElementById('linkTeacherBtn');
+      if (linkBtn) {
+        linkBtn.addEventListener('click', () => {
+          const code = document.getElementById('teacherCodeInput').value;
+          const result = MFL.linkTeacher(user.id, code);
+          const errEl = document.getElementById('teacherLinkError');
+          if (result.error) {
+            errEl.textContent = result.error;
+            errEl.classList.remove('hidden');
+          } else {
+            alert('Öğretmenine başarıyla bağlandın: ' + result.teacherName);
+            render();
+          }
+        });
+      }
+    }
+
+    function openMoodModal(subject) {
+      pendingSubject = subject;
+      const grid = document.getElementById('moodGrid');
+      grid.innerHTML = MFL.MOODS.map(m => `
+        <button class="mood-btn" data-mood="${m.id}">
+          <span class="emoji">${m.emoji}</span>
+          ${m.label}
+        </button>
+      `).join('');
+      document.getElementById('moodModal').classList.remove('hidden');
+      grid.querySelectorAll('.mood-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mood = MFL.MOODS.find(m => m.id === btn.dataset.mood);
+          document.getElementById('moodModal').classList.add('hidden');
+          startFocus(pendingSubject, mood);
+        });
+      });
+    }
+
+    function startFocus(subject, mood) {
+      MFL.startSession(subject, mood.id);
+      document.getElementById('focusSubject').textContent = subject;
+      document.getElementById('focusMood').textContent = `${mood.emoji} ${mood.label}`;
+      document.getElementById('focusMode').classList.remove('hidden');
+      const session = MFL.getActiveSession();
+      const startTime = session?.startedAt || Date.now();
+      timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        document.getElementById('focusTimer').textContent = MFL.formatTime(elapsed);
+      }, 100);
+    }
+
+    document.getElementById('stopBtn').addEventListener('click', () => {
+      clearInterval(timerInterval);
+      const result = MFL.stopSession();
+      document.getElementById('focusMode').classList.add('hidden');
+      if (result) alert(`Tebrikler! ${MFL.formatTime(result.session.duration)} çalıştın. +${result.xpGain} XP kazandın!`);
+      render();
+    });
+
+    const active = MFL.getActiveSession();
+    if (active) {
+      const mood = MFL.MOODS.find(m => m.id === active.mood);
+      startFocus(active.subject, mood);
+    }
+
+    render();
+  </script>
+</body>
+</html>

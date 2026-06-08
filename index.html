@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MFL - Giriş</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-box">
+      <div class="logo">MFL<span style="display:block;font-size:0.9rem;color:#8888a0;font-weight:400;letter-spacing:0;margin-top:0.25rem;">Mood · Focus · League</span></div>
+
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-tab="login">Giriş Yap</button>
+          <button class="tab" data-tab="register">Kayıt Ol</button>
+        </div>
+
+        <!-- Giriş -->
+        <form id="loginForm">
+          <div class="form-group">
+            <label>E-posta</label>
+            <input type="email" id="loginEmail" required placeholder="ornek@email.com">
+          </div>
+          <div class="form-group">
+            <label>Şifre</label>
+            <input type="password" id="loginPassword" required placeholder="••••••••">
+          </div>
+          <p class="form-error hidden" id="loginError"></p>
+          <button type="submit" class="btn btn-primary btn-block">Giriş Yap</button>
+          <p style="text-align:center;margin-top:1rem;">
+            <a href="#" id="forgotLink">Şifremi Unuttum</a>
+          </p>
+        </form>
+
+        <!-- Kayıt -->
+        <form id="registerForm" class="hidden">
+          <p style="color:var(--text-muted);margin-bottom:1rem;text-align:center;">Rolünüzü seçin</p>
+          <div class="role-buttons">
+            <button type="button" class="role-btn selected" data-role="student">
+              <span class="icon">🎓</span>
+              Öğrenci Olarak Kaydol
+            </button>
+            <button type="button" class="role-btn" data-role="teacher">
+              <span class="icon">👨‍🏫</span>
+              Öğretmen Olarak Kaydol
+            </button>
+          </div>
+          <div class="form-group">
+            <label>Ad</label>
+            <input type="text" id="regName" required>
+          </div>
+          <div class="form-group">
+            <label>Soyad</label>
+            <input type="text" id="regSurname" required>
+          </div>
+          <div class="form-group">
+            <label>Kullanıcı Adı</label>
+            <input type="text" id="regUsername" required placeholder="benzersiz_kullanici">
+          </div>
+          <div class="form-group">
+            <label>E-posta</label>
+            <input type="email" id="regEmail" required>
+          </div>
+          <div class="form-group" id="gradeGroup">
+            <label>Sınıf (Ortaokul)</label>
+            <select id="regGrade" required>
+              <option value="">Sınıf seçin</option>
+              <option value="5">5. Sınıf</option>
+              <option value="6">6. Sınıf</option>
+              <option value="7">7. Sınıf</option>
+              <option value="8">8. Sınıf</option>
+            </select>
+          </div>
+          <div class="form-group" id="schoolGroup">
+            <label>Okul (Büyükçekmece)</label>
+            <select id="regSchool" required>
+              <option value="">Okul seçin</option>
+            </select>
+            <input type="text" id="schoolSearch" placeholder="Okul ara..." style="margin-top:0.5rem;">
+          </div>
+          <div class="form-group">
+            <label>Şifre</label>
+            <input type="password" id="regPassword" required placeholder="Min 8 karakter, büyük/küçük harf + rakam">
+          </div>
+          <p class="form-error hidden" id="regError"></p>
+          <button type="submit" class="btn btn-primary btn-block">Kayıt Ol</button>
+        </form>
+
+        <!-- Şifremi Unuttum -->
+        <form id="forgotForm" class="hidden">
+          <p style="color:var(--text-muted);margin-bottom:1rem;text-align:center;">E-posta adresinize 6 haneli doğrulama kodu gönderilecek.</p>
+          <div class="form-group">
+            <label>E-posta</label>
+            <input type="email" id="forgotEmail" required>
+          </div>
+          <p class="form-error hidden" id="forgotError"></p>
+          <p style="color:var(--success);display:none;" id="forgotSuccess">Doğrulama kodu gönderildi! (Demo: 123456)</p>
+          <button type="submit" class="btn btn-primary btn-block">Kod Gönder</button>
+          <button type="button" class="btn btn-secondary btn-block" style="margin-top:0.5rem;" id="backToLogin">Girişe Dön</button>
+        </form>
+      </div>
+
+      <p style="text-align:center;margin-top:1.5rem;color:var(--text-muted);font-size:0.85rem;">
+        Google ile Giriş (yakında) · Tüm sistem Türkçe
+      </p>
+    </div>
+  </div>
+
+  <script src="js/schools.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    let selectedRole = 'student';
+    document.getElementById('gradeGroup').style.display = 'block';
+    document.getElementById('schoolGroup').style.display = 'block';
+
+    function populateSchools(filter = '') {
+      const sel = document.getElementById('regSchool');
+      const devlet = BUYUKCEKMECE_SCHOOLS.filter(s => s.type === 'devlet' && s.name.toLowerCase().includes(filter.toLowerCase()));
+      const ozel = BUYUKCEKMECE_SCHOOLS.filter(s => s.type === 'ozel' && s.name.toLowerCase().includes(filter.toLowerCase()));
+      const diger = BUYUKCEKMECE_SCHOOLS.filter(s => s.type === 'diger');
+      let html = '<option value="">Okul seçin</option>';
+      if (devlet.length) {
+        html += '<optgroup label="🏫 Devlet Okulları">';
+        devlet.forEach(s => { html += `<option value="${s.id}">${s.name}</option>`; });
+        html += '</optgroup>';
+      }
+      if (ozel.length) {
+        html += '<optgroup label="🎓 Özel Okullar">';
+        ozel.forEach(s => { html += `<option value="${s.id}">${s.name}</option>`; });
+        html += '</optgroup>';
+      }
+      diger.forEach(s => { if (s.name.toLowerCase().includes(filter.toLowerCase())) html += `<option value="${s.id}">${s.name}</option>`; });
+      sel.innerHTML = html;
+    }
+    populateSchools();
+    document.getElementById('schoolSearch').addEventListener('input', e => populateSchools(e.target.value));
+
+    // Zaten giriş yapmışsa yönlendir
+    const user = MFL.getCurrentUser();
+    if (user) {
+      window.location.href = user.role === 'teacher' ? 'ogretmen.html' : 'ogrenci.html';
+    }
+
+    // Tab geçişi
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.getElementById('loginForm').classList.toggle('hidden', target !== 'login');
+        document.getElementById('registerForm').classList.toggle('hidden', target !== 'register');
+        document.getElementById('forgotForm').classList.add('hidden');
+      });
+    });
+
+    // Rol seçimi
+    document.querySelectorAll('.role-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.role-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedRole = btn.dataset.role;
+        document.getElementById('gradeGroup').style.display = selectedRole === 'student' ? 'block' : 'none';
+        const isStudent = selectedRole === 'student';
+        document.getElementById('schoolGroup').style.display = isStudent ? 'block' : 'none';
+        document.getElementById('regGrade').required = isStudent;
+        document.getElementById('regSchool').required = isStudent;
+        if (!isStudent) document.getElementById('regSchool').value = '';
+      });
+    });
+
+    // Giriş
+    document.getElementById('loginForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const err = document.getElementById('loginError');
+      const result = MFL.login(
+        document.getElementById('loginEmail').value,
+        document.getElementById('loginPassword').value
+      );
+      if (result.error) {
+        err.textContent = result.error;
+        err.classList.remove('hidden');
+      } else {
+        window.location.href = result.user.role === 'teacher' ? 'ogretmen.html' : 'ogrenci.html';
+      }
+    });
+
+    // Kayıt
+    document.getElementById('registerForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const err = document.getElementById('regError');
+      const result = MFL.register({
+        name: document.getElementById('regName').value,
+        surname: document.getElementById('regSurname').value,
+        username: document.getElementById('regUsername').value,
+        email: document.getElementById('regEmail').value,
+        password: document.getElementById('regPassword').value,
+        role: selectedRole,
+        grade: document.getElementById('regGrade').value,
+        school: document.getElementById('regSchool').value
+      });
+      if (result.error) {
+        err.textContent = result.error;
+        err.classList.remove('hidden');
+      } else {
+        window.location.href = result.user.role === 'teacher' ? 'ogretmen.html' : 'ogrenci.html';
+      }
+    });
+
+    // Şifremi unuttum
+    document.getElementById('forgotLink').addEventListener('click', e => {
+      e.preventDefault();
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('registerForm').classList.add('hidden');
+      document.getElementById('forgotForm').classList.remove('hidden');
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    });
+
+    document.getElementById('backToLogin').addEventListener('click', () => {
+      document.getElementById('forgotForm').classList.add('hidden');
+      document.getElementById('loginForm').classList.remove('hidden');
+      document.querySelector('.tab[data-tab="login"]').classList.add('active');
+    });
+
+    document.getElementById('forgotForm').addEventListener('submit', e => {
+      e.preventDefault();
+      document.getElementById('forgotSuccess').style.display = 'block';
+    });
+  </script>
+</body>
+</html>

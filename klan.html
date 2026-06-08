@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MFL - Klan</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container" id="app"></div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = MFL.requireAuth('student');
+    if (!user) throw new Error('Auth required');
+
+    let view = 'hub'; // hub | clan | browse
+
+    function render() {
+      const data = MFL.getData();
+      const myClan = user.clanId ? data.clans.find(c => c.id === user.clanId) : null;
+
+      if (view === 'clan' && myClan) {
+        renderClanView(data, myClan);
+        return;
+      }
+      renderHub(data);
+    }
+
+    function renderHub(data) {
+      document.getElementById('app').innerHTML = `
+        ${MFL.renderNav('student')}
+
+        <div class="card">
+          <div class="card-title">⚔️ Klan Merkezi</div>
+          <p style="color:var(--text-muted);margin-bottom:1.5rem;">Hiçbir gruba otomatik atanmazsın. Kendin seç ve katıl!</p>
+
+          ${user.clanId ? `
+            <div style="padding:1rem;background:rgba(0,214,143,0.1);border:1px solid var(--success);border-radius:8px;margin-bottom:1.5rem;">
+              ✅ Bir klanda üyesin. <button class="btn btn-primary btn-sm" id="goMyClan">Klanıma Git</button>
+            </div>
+          ` : ''}
+
+          <!-- Grup ID ile katıl -->
+          <div class="card" style="background:var(--bg);margin-bottom:1.5rem;">
+            <h4 style="margin-bottom:0.75rem;">🔑 Grup Kodu ile Katıl</h4>
+            <div style="display:flex;gap:0.5rem;">
+              <input type="text" id="joinCodeInput" placeholder="Grup kodu (ör: GRP-OWL01)" style="flex:1;padding:0.75rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);text-transform:uppercase;">
+              <button class="btn btn-primary" id="joinByCodeBtn">Katıl</button>
+            </div>
+          </div>
+
+          <!-- Grup ara -->
+          <div class="card" style="background:var(--bg);margin-bottom:1.5rem;">
+            <h4 style="margin-bottom:0.75rem;">🔍 Grup Ara</h4>
+            <input type="text" id="clanSearch" placeholder="Klan adı ara..." style="width:100%;padding:0.75rem;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;color:var(--text);margin-bottom:1rem;">
+          </div>
+
+          <div style="display:flex;gap:0.5rem;margin-bottom:1.5rem;flex-wrap:wrap;">
+            <button class="btn btn-secondary" id="createClanBtn">+ Klan Kur</button>
+          </div>
+
+          <!-- Tüm gruplar -->
+          <div class="card-title">📋 Tüm Gruplar</div>
+          <div id="allClansList">${renderClanList(data.clans, '')}</div>
+        </div>
+      `;
+
+      document.getElementById('goMyClan')?.addEventListener('click', () => { view = 'clan'; render(); });
+
+      document.getElementById('joinByCodeBtn').addEventListener('click', () => {
+        const code = document.getElementById('joinCodeInput').value;
+        const result = MFL.joinClanByCode(code, user.id);
+        alert(result.error || result.message);
+        if (result.success && !result.pending) {
+          const d = MFL.getData();
+          const u = d.users.find(u => u.id === user.id);
+          if (u) user.clanId = u.clanId;
+          view = 'clan';
+          render();
+        }
+      });
+
+      document.getElementById('clanSearch').addEventListener('input', e => {
+        document.getElementById('allClansList').innerHTML = renderClanList(data.clans, e.target.value);
+        bindClanButtons();
+      });
+
+      document.getElementById('createClanBtn').addEventListener('click', createClan);
+      bindClanButtons();
+    }
+
+    function renderClanList(clans, filter) {
+      const filtered = clans.filter(c =>
+        c.name.toLowerCase().includes(filter.toLowerCase()) ||
+        c.description.toLowerCase().includes(filter.toLowerCase()) ||
+        (c.joinCode || '').toLowerCase().includes(filter.toLowerCase())
+      );
+      if (!filtered.length) return '<p style="color:var(--text-muted);">Grup bulunamadı.</p>';
+      return filtered.map(c => {
+        const isMember = c.members.includes(user.username);
+        return `
+          <div class="clan-browse-card">
+            <div class="clan-avatar" style="width:50px;height:50px;font-size:1.5rem;">${c.logo}</div>
+            <div style="flex:1;">
+              <strong>${c.name}</strong>
+              <div style="font-size:0.85rem;color:var(--text-muted);">${c.description}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.25rem;">
+                ${c.members.length} üye · ${c.visibility === 'open' ? '🟢 Açık' : '🔒 Gizli'} · Kod: <code style="color:var(--accent);">${c.joinCode || c.id}</code>
+              </div>
+            </div>
+            ${isMember
+              ? '<button class="btn btn-secondary btn-sm go-clan-btn" data-id="' + c.id + '">Git</button>'
+              : `<button class="btn btn-primary btn-sm join-clan-btn" data-id="${c.id}">${c.visibility === 'private' ? 'İstek' : 'Katıl'}</button>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    function bindClanButtons() {
+      document.querySelectorAll('.join-clan-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const result = MFL.joinClan(btn.dataset.id, user.id);
+          alert(result.error || result.message);
+          if (result.success && !result.pending) {
+            const d = MFL.getData();
+            user.clanId = d.users.find(u => u.id === user.id)?.clanId;
+            view = 'clan';
+            render();
+          }
+        });
+      });
+      document.querySelectorAll('.go-clan-btn').forEach(btn => {
+        btn.addEventListener('click', () => { user.clanId = btn.dataset.id; view = 'clan'; render(); });
+      });
+    }
+
+    function renderClanView(data, clan) {
+      const messages = data.messages[clan.id] || [];
+      const isMember = clan.members.includes(user.username);
+
+      const onlineMembers = clan.members.map((username, i) => ({
+        name: username === user.username ? user.name + ' (Sen)' : username,
+        subject: i % 2 === 0 && username !== user.username ? ['Matematik', 'Türkçe', 'Fen'][i % 3] : (MFL.getActiveSession()?.subject || '—'),
+        time: i % 2 === 0 && username !== user.username ? '01:' + String(10 + i * 5).padStart(2, '0') + ':30' : '00:00:00',
+        online: (i % 2 === 0 && username !== user.username) || (username === user.username && !!MFL.getActiveSession())
+      }));
+
+      document.getElementById('app').innerHTML = `
+        ${MFL.renderNav('student')}
+
+        <div style="display:flex;gap:0.5rem;margin-bottom:1.5rem;flex-wrap:wrap;">
+          <button class="btn btn-secondary" id="backHub">← Klan Merkezi</button>
+          ${isMember ? '<button class="btn btn-danger" id="leaveClanBtn">🚪 Klandan Ayrıl</button>' : ''}
+        </div>
+
+        <div class="clan-header card">
+          <div class="clan-avatar">${clan.logo}</div>
+          <div>
+            <h2>${clan.name}</h2>
+            <p style="color:var(--text-muted);">${clan.description}</p>
+            <p style="font-size:0.85rem;color:var(--text-muted);margin-top:0.5rem;">
+              ${clan.members.length} üye · Kod: <strong style="color:var(--accent);">${clan.joinCode}</strong>
+              · ${clan.visibility === 'open' ? '🟢 Açık' : '🔒 Gizli'}
+            </p>
+          </div>
+        </div>
+
+        ${isMember ? `
+          <div class="two-col">
+            <div class="card">
+              <div class="card-title">👥 Canlı Üye Durumu</div>
+              <ul class="clan-members">
+                ${onlineMembers.length ? onlineMembers.map(m => `
+                  <li>
+                    <span class="status-dot ${m.online ? 'online' : ''}"></span>
+                    <div style="flex:1;">
+                      <strong>${m.name}</strong>
+                      ${m.online ? `<div style="font-size:0.85rem;color:var(--success);">${m.subject} · ${m.time}</div>` : '<div style="font-size:0.85rem;color:var(--text-muted);">Çevrimdışı</div>'}
+                    </div>
+                  </li>
+                `).join('') : '<li style="color:var(--text-muted);">Henüz üye yok.</li>'}
+              </ul>
+            </div>
+            <div class="card">
+              <div class="card-title">💬 Klan Sohbeti</div>
+              <div class="chat-container">
+                <div class="chat-messages" id="chatMessages">
+                  ${messages.map(m => `
+                    <div class="chat-message ${m.sender === 'Sen' || m.sender === user.name ? 'own' : ''}">
+                      <div class="sender">${m.sender} · ${m.time}</div>
+                      ${m.text}
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="chat-input-area">
+                  <input type="text" id="chatInput" placeholder="Mesaj yaz...">
+                  <button class="btn btn-primary" id="sendBtn">Gönder</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="card" style="text-align:center;">
+            <button class="btn btn-primary btn-lg" id="joinClanBtn">${clan.visibility === 'private' ? 'Katılma İsteği Gönder' : 'Klana Katıl'}</button>
+          </div>
+        `}
+      `;
+
+      document.getElementById('backHub').addEventListener('click', () => { view = 'hub'; render(); });
+
+      document.getElementById('leaveClanBtn')?.addEventListener('click', () => {
+        if (!confirm('Klandan ayrılmak istediğine emin misin?')) return;
+        MFL.leaveClan(user.id);
+        user.clanId = null;
+        view = 'hub';
+        alert('Klandan ayrıldın.');
+        render();
+      });
+
+      document.getElementById('joinClanBtn')?.addEventListener('click', () => {
+        const result = MFL.joinClan(clan.id, user.id);
+        alert(result.error || result.message);
+        if (result.success) render();
+      });
+
+      document.getElementById('sendBtn')?.addEventListener('click', sendMessage);
+      document.getElementById('chatInput')?.addEventListener('keypress', e => { if (e.key === 'Enter') sendMessage(); });
+
+      const chatEl = document.getElementById('chatMessages');
+      if (chatEl) chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function createClan() {
+      const name = prompt('Klan adı:');
+      if (!name) return;
+      const desc = prompt('Açıklama:', 'Çalışma grubumuz') || 'Çalışma grubu';
+      const vis = confirm('Açık klan? (İptal = Gizli)') ? 'open' : 'private';
+      const data = MFL.getData();
+      const newClan = {
+        id: 'clan_' + Date.now(),
+        joinCode: MFL.generateClanCode(),
+        name, description: desc, logo: '⚔️', visibility: vis,
+        members: [user.username], creator: user.username
+      };
+      data.clans.push(newClan);
+      data.messages[newClan.id] = [{ sender: 'Sistem', text: `${name} kuruldu! Kod: ${newClan.joinCode}`, time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) }];
+      user.clanId = newClan.id;
+      const u = data.users.find(u => u.id === user.id);
+      if (u) { u.clanId = newClan.id; data.currentUser = u; }
+      MFL.saveData(data);
+      alert(`Klan kuruldu! Grup kodun: ${newClan.joinCode}`);
+      view = 'clan';
+      render();
+    }
+
+    function sendMessage() {
+      const input = document.getElementById('chatInput');
+      const text = input?.value.trim();
+      if (!text) return;
+      const data = MFL.getData();
+      if (!data.messages[user.clanId]) data.messages[user.clanId] = [];
+      data.messages[user.clanId].push({
+        sender: 'Sen', text,
+        time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      });
+      MFL.saveData(data);
+      input.value = '';
+      render();
+    }
+
+    if (user.clanId) view = 'hub';
+    render();
+  </script>
+</body>
+</html>

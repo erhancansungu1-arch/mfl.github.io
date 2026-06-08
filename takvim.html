@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MFL - Takvim</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container" id="app"></div>
+
+  <div class="modal-overlay hidden" id="eventModal">
+    <div class="modal">
+      <h2 id="modalTitle">Etkinlik Ekle</h2>
+      <p id="modalDate" style="color:var(--text-muted);margin-bottom:1.5rem;"></p>
+      <form id="eventForm">
+        <div class="form-group">
+          <label>Tür</label>
+          <select id="eventType" required>
+            ${''}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Başlık</label>
+          <input type="text" id="eventTitle" required placeholder="ör: Matematik sınavı">
+        </div>
+        <div class="form-group">
+          <label>Not (isteğe bağlı)</label>
+          <textarea id="eventNotes" rows="3" placeholder="Ek bilgi..."></textarea>
+        </div>
+        <div style="display:flex;gap:0.5rem;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">Kaydet</button>
+          <button type="button" class="btn btn-secondary" id="cancelEvent">İptal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = MFL.requireAuth('student');
+    if (!user) throw new Error('Auth required');
+
+    let currentYear = new Date().getFullYear();
+    let currentMonth = new Date().getMonth();
+    let selectedDate = null;
+
+    const MONTH_NAMES = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+    const DAY_NAMES = ['Pzt','Sal','Çar','Per','Cum','Cmt','Paz'];
+
+    function formatDateStr(y, m, d) {
+      return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function render() {
+      const events = MFL.getCalendarEvents(user.id, currentYear, currentMonth);
+      const offDays = MFL.getOffDays(user.id, currentYear, currentMonth);
+      const offDaySet = new Set(offDays.map(o => o.date));
+
+      const firstDay = new Date(currentYear, currentMonth, 1);
+      const lastDay = new Date(currentYear, currentMonth + 1, 0);
+      let startDow = firstDay.getDay() - 1;
+      if (startDow < 0) startDow = 6;
+
+      const today = new Date();
+      const todayStr = formatDateStr(today.getFullYear(), today.getMonth(), today.getDate());
+
+      let cells = '';
+      for (let i = 0; i < startDow; i++) cells += '<div class="cal-day empty"></div>';
+
+      for (let d = 1; d <= lastDay.getDate(); d++) {
+        const dateStr = formatDateStr(currentYear, currentMonth, d);
+        const dayEvents = events.filter(e => e.date === dateStr);
+        const isOff = offDaySet.has(dateStr);
+        const isToday = dateStr === todayStr;
+        cells += `
+          <div class="cal-day ${isToday ? 'today' : ''} ${isOff ? 'off-day' : ''}" data-date="${dateStr}">
+            <span class="cal-day-num">${d}</span>
+            ${isOff ? '<span class="cal-off-badge">Off</span>' : ''}
+            <div class="cal-day-events">
+              ${dayEvents.slice(0, 2).map(e => {
+                const t = MFL.EVENT_TYPES.find(et => et.id === e.type);
+                return `<span class="cal-event-dot" title="${e.title}">${t?.emoji || '📌'}</span>`;
+              }).join('')}
+              ${dayEvents.length > 2 ? `<span class="cal-more">+${dayEvents.length - 2}</span>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      const selectedEvents = selectedDate ? events.filter(e => e.date === selectedDate) : [];
+      const selectedIsOff = selectedDate ? offDaySet.has(selectedDate) : false;
+
+      document.getElementById('app').innerHTML = `
+        ${MFL.renderNav('student')}
+
+        <div class="card">
+          <div class="cal-header">
+            <button class="btn btn-secondary" id="prevMonth">◀</button>
+            <h2>${MONTH_NAMES[currentMonth]} ${currentYear}</h2>
+            <button class="btn btn-secondary" id="nextMonth">▶</button>
+          </div>
+
+          <div class="cal-weekdays">
+            ${DAY_NAMES.map(d => `<span>${d}</span>`).join('')}
+          </div>
+          <div class="cal-grid">${cells}</div>
+        </div>
+
+        <div class="card" id="dayDetail" style="${selectedDate ? '' : 'display:none;'}">
+          <div class="card-title">📅 ${selectedDate ? new Date(selectedDate + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }) : ''}</div>
+
+          <div style="display:flex;gap:0.5rem;margin-bottom:1.5rem;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="addEventBtn">+ Etkinlik Ekle</button>
+            <button class="btn ${selectedIsOff ? 'btn-danger' : 'btn-warning'}" id="offDayBtn">
+              ${selectedIsOff ? '❌ Off Day Kaldır' : '🌴 Off Day Yap'}
+            </button>
+          </div>
+
+          ${selectedIsOff ? '<p style="color:var(--warning);margin-bottom:1rem;">🌴 Bu gün Off Day — Seri günün bozulmaz, çalışma zorunlu değil.</p>' : ''}
+
+          <div id="eventList">
+            ${selectedEvents.length === 0 ? '<p style="color:var(--text-muted);">Bu güne etkinlik eklenmemiş.</p>' : selectedEvents.map(e => {
+              const t = MFL.EVENT_TYPES.find(et => et.id === e.type);
+              return `
+                <div class="calendar-event-item">
+                  <span class="cal-event-emoji">${t?.emoji || '📌'}</span>
+                  <div>
+                    <strong>${e.title}</strong>
+                    <div style="font-size:0.85rem;color:var(--text-muted);">${t?.label || e.type}${e.notes ? ' — ' + e.notes : ''}</div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('prevMonth').addEventListener('click', () => {
+        currentMonth--;
+        if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+        selectedDate = null;
+        render();
+      });
+
+      document.getElementById('nextMonth').addEventListener('click', () => {
+        currentMonth++;
+        if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+        selectedDate = null;
+        render();
+      });
+
+      document.querySelectorAll('.cal-day:not(.empty)').forEach(day => {
+        day.addEventListener('click', () => {
+          selectedDate = day.dataset.date;
+          render();
+        });
+      });
+
+      const addBtn = document.getElementById('addEventBtn');
+      if (addBtn) addBtn.addEventListener('click', openEventModal);
+
+      const offBtn = document.getElementById('offDayBtn');
+      if (offBtn) {
+        offBtn.addEventListener('click', () => {
+          if (selectedIsOff) {
+            MFL.removeOffDay(selectedDate);
+            alert('Off Day kaldırıldı.');
+          } else {
+            MFL.addOffDay(selectedDate);
+            alert('Off Day olarak işaretlendi! Seri günün bozulmayacak. 🌴');
+          }
+          render();
+        });
+      }
+    }
+
+    function openEventModal() {
+      if (!selectedDate) return;
+      document.getElementById('modalTitle').textContent = 'Etkinlik Ekle';
+      document.getElementById('modalDate').textContent = new Date(selectedDate + 'T12:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const typeSelect = document.getElementById('eventType');
+      typeSelect.innerHTML = MFL.EVENT_TYPES.map(t => `<option value="${t.id}">${t.emoji} ${t.label}</option>`).join('');
+      document.getElementById('eventTitle').value = '';
+      document.getElementById('eventNotes').value = '';
+      document.getElementById('eventModal').classList.remove('hidden');
+    }
+
+    document.getElementById('eventForm').addEventListener('submit', e => {
+      e.preventDefault();
+      MFL.addCalendarEvent({
+        date: selectedDate,
+        title: document.getElementById('eventTitle').value,
+        type: document.getElementById('eventType').value,
+        notes: document.getElementById('eventNotes').value
+      });
+      document.getElementById('eventModal').classList.add('hidden');
+      render();
+    });
+
+    document.getElementById('cancelEvent').addEventListener('click', () => {
+      document.getElementById('eventModal').classList.add('hidden');
+    });
+
+    render();
+  </script>
+</body>
+</html>

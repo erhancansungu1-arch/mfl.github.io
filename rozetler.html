@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MFL - Rozetler</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="container" id="app"></div>
+
+  <script src="js/app.js"></script>
+  <script>
+    const user = MFL.requireAuth('student');
+    if (!user) throw new Error('Auth required');
+
+    const unlocked = MFL.getUnlockedBadges(user);
+
+    document.getElementById('app').innerHTML = `
+      ${MFL.renderNav('student')}
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-value">${unlocked.length}</div>
+          <div class="stat-label">🏅 Kazanılan</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${MFL.BADGES.length}</div>
+          <div class="stat-label">📋 Toplam Rozet</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${Math.round(unlocked.length / MFL.BADGES.length * 100)}%</div>
+          <div class="stat-label">✅ Tamamlanma</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🏅 Başarı Rozetleri</div>
+        <p style="color:var(--text-muted);margin-bottom:1.5rem;">Çalıştıkça rozet kazan, koleksiyonunu tamamla!</p>
+        <div class="badges-grid">
+          ${MFL.BADGES.map(b => {
+            const has = unlocked.find(u => u.id === b.id);
+            return `
+              <div class="badge-card ${has ? 'unlocked' : 'locked'}">
+                <div class="badge-emoji">${has ? b.emoji : '🔒'}</div>
+                <strong>${b.name}</strong>
+                <div style="font-size:0.8rem;color:var(--text-muted);margin-top:0.25rem;">${b.desc}</div>
+                ${has ? '<span class="badge badge-done" style="margin-top:0.5rem;">Kazanıldı ✅</span>' : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  </script>
+</body>
+</html>
